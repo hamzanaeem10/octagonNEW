@@ -1,0 +1,12 @@
+names:
+- kick
+nc: 1
+roboflow:
+  license: CC BY 4.0
+  project: kick-and-punch-object-detection
+  url: https://universe.roboflow.com/georgebrown/kick-and-punch-object-detection/dataset/1
+  version: 1
+  workspace: georgebrown
+test: ../test/images
+train: ../train/images
+val: ../valid/images

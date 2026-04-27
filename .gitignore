@@ -44,6 +44,24 @@ mongo-data/
 *.tmp
 tmpclaude-*
 
+# ML datasets and generated training outputs
+mma-fighter-pose-estimation-dataset/
+**/mma-fighter-pose-estimation-dataset/
+mma-fighter-pose-estimation-dataset.zip
+**/images/
+**/labels/
+models/
+**/models/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.tflite
+*.joblib
+*.npz
+*.npy
+*.csv
+
 # Test coverage
 coverage/
 

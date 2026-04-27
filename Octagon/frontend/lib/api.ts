@@ -20,6 +20,7 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
   body?: unknown;
   token?: string | null;
+  timeoutMs?: number;
 }
 
 class ApiError extends Error {
@@ -38,18 +39,22 @@ async function apiRequest<T>(
   endpoint: string,
   options: RequestOptions = {}
 ): Promise<ApiResponse<T>> {
-  const { method = 'GET', body, token } = options;
+  const { method = 'GET', body, token, timeoutMs = 15000 } = options;
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
 
   const headers: HeadersInit = {
-    'Content-Type': 'application/json',
   };
+
+  if (!isFormData) {
+    headers['Content-Type'] = 'application/json';
+  }
 
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   const config: RequestInit = {
     method,
@@ -59,7 +64,7 @@ async function apiRequest<T>(
   };
 
   if (body && method !== 'GET') {
-    config.body = JSON.stringify(body);
+    config.body = isFormData ? (body as FormData) : JSON.stringify(body);
   }
 
   try {
@@ -80,7 +85,7 @@ async function apiRequest<T>(
     clearTimeout(timeoutId);
     if (error instanceof ApiError) throw error;
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new ApiError('Request timed out. Please check your connection.', 408);
+      throw new ApiError(`Request timed out after ${Math.ceil(timeoutMs / 1000)}s.`, 408);
     }
     if (error instanceof TypeError && error.message.includes('fetch')) {
       throw new ApiError('Unable to connect to server. Please try again later.', 0);
@@ -469,10 +474,23 @@ export const gymApi = {
 // Form Check types
 export interface FormCheckResult {
   technique: string;
+  detectedTechnique?: string;
   overallScore: number;
   result: string;
   feedback: { category: string; score: number; tips: string[] }[];
-  bodyParts: { part: string; status: string; feedback: string }[];
+  bodyParts: { part: string; status: string; feedback: string; angle?: number }[];
+  model?: {
+    action?: string;
+    confidence?: number;
+    frames?: number;
+    telemetry?: {
+      avgLandmarkConfidence?: number;
+      avgVisibleLandmarks?: number;
+      visibleLandmarkRatio?: number;
+      previewKeypoints?: Array<{ x: number; y: number; confidence: number }>;
+      angles?: Record<string, number>;
+    };
+  };
 }
 
 export interface FormSessionRecord {
@@ -485,12 +503,27 @@ export interface FormSessionRecord {
 
 // Form Check API
 export const formCheckApi = {
-  analyze: (technique: string, token: string) =>
-    apiRequest<FormCheckResult>('/form-check', {
+  analyze: (technique: string, token: string, video?: File) => {
+    if (video) {
+      const payload = new FormData();
+      payload.append('technique', technique);
+      payload.append('video', video);
+
+      return apiRequest<FormCheckResult>('/form-check', {
+        method: 'POST',
+        body: payload,
+        token,
+        // Video upload + ML inference is slower than standard API calls.
+        timeoutMs: 4 * 60 * 1000,
+      });
+    }
+
+    return apiRequest<FormCheckResult>('/form-check', {
       method: 'POST',
       body: { technique },
       token,
-    }),
+    });
+  },
 
   getHistory: (token: string) =>
     apiRequest<FormSessionRecord[]>('/form-check/history', { token }),
